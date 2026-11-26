@@ -3,23 +3,19 @@
 -- Gustavo Paiva Aragão 556871
 -- Vitória Emilly Santos Melo 557520
 
--- Povoamento do banco 
 USE equipe556871;
 
--- tipos de usuario
 INSERT INTO tipo_usuario (tipo, max_emprestimos, prazo_dias, multa_dia) VALUES
  ('ALUNO', 3, 15, 1.00),
  ('FUNCIONARIO', 4, 21, 1.50),
  ('PROFESSOR', 5, 30, 2.00);
 
--- cursos
 INSERT INTO curso (cod_curso, nome_curso) VALUES
  (1, 'Engenharia da Computação'),
  (2, 'Engenharia Elétrica'),
  (3, 'Economia'),
  (4, 'Finanças');
 
--- categorias e subcategorias
 INSERT INTO categoria (cod_categoria, descricao) VALUES
  (1, 'Computação'), (2, 'Engenharia'), (3, 'Matemática'), (4, 'Literatura');
 
@@ -36,11 +32,9 @@ INSERT INTO subcategoria (cod_categoria, cod_subcategoria, descricao) VALUES
  (4, 1, 'Romance'),
  (4, 2, 'Contos');
 
--- editoras
 INSERT INTO editora (cod_editora, nome) VALUES
  (1, 'Pearson'), (2, 'Elsevier'), (3, 'Bookman'), (4, 'Cengage'), (5, 'Companhia das Letras');
 
--- autores
 INSERT INTO autor (cod_autor, nome, email, nacionalidade) VALUES
  (1,  'Ramez Elmasri', 'ramez.elmasri@exemplo.com', 'Estadunidense'),
  (2,  'Shamkant B. Navathe', 'shamkant.navathe@exemplo.com', 'Indiana'),
@@ -63,7 +57,6 @@ INSERT INTO autor (cod_autor, nome, email, nacionalidade) VALUES
  (19, 'Machado de Assis', 'machado.assis@exemplo.com', 'Brasileira'),
  (20, 'Graciliano Ramos', 'graciliano.ramos@exemplo.com', 'Brasileira');
 
--- livros
 INSERT INTO livro (isbn, titulo, ano_lancamento, cod_editora, cod_categoria, cod_subcategoria, qtd_exemplares) VALUES
  ('9788543025001', 'Sistemas de Banco de Dados',            2018, 1, 1, 1, 3),
  ('9788535245356', 'Sistema de Banco de Dados',             2020, 2, 1, 1, 3),
@@ -78,7 +71,6 @@ INSERT INTO livro (isbn, titulo, ano_lancamento, cod_editora, cod_categoria, cod
  ('9788535911671', 'Memórias Póstumas de Brás Cubas',       1881, 5, 4, 1, 2),
  ('9788501019141', 'Vidas Secas',                           1938, 5, 4, 1, 1);
 
--- autores dos livros
 INSERT INTO livro_autor (isbn, cod_autor, autor_principal) VALUES
  ('9788543025001', 1, 1), ('9788543025001', 2, 0),
  ('9788535245356', 3, 1), ('9788535245356', 4, 0), ('9788535245356', 5, 0),
@@ -93,7 +85,6 @@ INSERT INTO livro_autor (isbn, cod_autor, autor_principal) VALUES
  ('9788535911671', 19, 1),
  ('9788501019141', 20, 1);
 
--- exemplares 
 INSERT INTO exemplar (isbn, num_exemplar) VALUES 
  ('9788543025001', 1), ('9788543025001', 2), ('9788543025001', 3), 
  ('9788535245356', 1), ('9788535245356', 2), ('9788535245356', 3), 
@@ -108,7 +99,6 @@ INSERT INTO exemplar (isbn, num_exemplar) VALUES
  ('9788535911671', 1), ('9788535911671', 2), 
  ('9788501019141', 1);
 
--- usuarios
 INSERT INTO usuario (id_usuario, tipo, nome, endereco, situacao, data_cadastro, data_cancelamento) VALUES
  (1, 'ALUNO', 'Ana Beatriz Souza', 'Rua Coronel Rangel, 120 - Centro, Sobral-CE', 'ATIVO', '2026-02-10 09:00:00', NULL),
  (2, 'ALUNO', 'Carlos Eduardo Lima', 'Av. Dom José, 450 - Junco, Sobral-CE', 'ATIVO', '2026-02-11 10:30:00', NULL),
@@ -122,7 +112,6 @@ INSERT INTO usuario (id_usuario, tipo, nome, endereco, situacao, data_cadastro, 
  (10, 'FUNCIONARIO', 'José Raimundo Gomes', 'Rua Padre Ibiapina, 33 - Alto da Brasília, Sobral-CE','ATIVO', '2026-02-03 13:00:00', NULL),
  (11, 'FUNCIONARIO', 'Camila Rocha', 'Rua Visconde do Rio Branco, 64 - Centro, Sobral-CE','ATIVO', '2026-02-03 13:30:00', NULL);
 
--- subtipos
 INSERT INTO aluno (id_usuario, matricula, cod_curso, data_ingresso, data_conclusao_prevista) VALUES
  (1, '2024001', 1, '2024-02-01', '2028-12-20'),
  (2, '2023015', 1, '2023-02-01', '2027-12-18'),
@@ -139,7 +128,6 @@ INSERT INTO professor (id_usuario, mat_siape, cod_curso, regime_trabalho, data_c
 INSERT INTO funcionario (id_usuario, matricula) VALUES
  (10, 'F0001'), (11, 'F0002');
 
--- telefones
 INSERT INTO telefone (id_usuario, numero) VALUES
  (1, '(88) 99911-0001'), (1, '(88) 3611-0001'),
  (2, '(88) 99911-0002'),
@@ -153,7 +141,6 @@ INSERT INTO telefone (id_usuario, numero) VALUES
  (10,'(88) 99933-0010'),
  (11,'(88) 99933-0011'), (11,'(88) 3611-0011');
 
--- emprestimos
 INSERT INTO emprestimo (id_emprestimo, id_usuario, data_emprestimo) VALUES
  (1, 1, '2026-10-05'),
  (2, 2, '2026-11-02'),
@@ -163,30 +150,18 @@ INSERT INTO emprestimo (id_emprestimo, id_usuario, data_emprestimo) VALUES
  (6, 8, '2026-09-15');
 
 INSERT INTO item_emprestimo (id_emprestimo, isbn, num_exemplar, data_prevista_devolucao, data_devolucao, valor_multa) VALUES
- -- Empréstimo 1: usuário 1 (ALUNO, 15d, R$ 1,00/dia), data 2026-10-05 → prevista 2026-10-20
- (1, '9788543025001', 1, '2026-10-20', '2026-10-18',  0.00),  -- devolvido 2 dias antes
- (1, '9788543024974', 1, '2026-10-20', '2026-10-28',  8.00),  -- 8 dias × 1,00
-
- -- Empréstimo 2: usuário 2 (ALUNO, 15d), data 2026-11-02 → prevista 2026-11-17
+ (1, '9788543025001', 1, '2026-10-20', '2026-10-18',  0.00), 
+ (1, '9788543024974', 1, '2026-10-20', '2026-10-28',  8.00), 
  (2, '9788535236996', 1, '2026-11-17', NULL,          NULL),
  (2, '9788543025278', 1, '2026-11-17', NULL,          NULL),
-
- -- Empréstimo 3: usuário 6 (PROFESSOR, 30d, R$ 2,00/dia), data 2026-10-20 → prevista 2026-11-19
  (3, '9788535245356', 1, '2026-11-19', NULL,          NULL),
- (3, '9788522112586', 1, '2026-11-19', '2026-11-05',  0.00),  -- devolvido antes
+ (3, '9788522112586', 1, '2026-11-19', '2026-11-05',  0.00),
  (3, '9788582602249', 1, '2026-11-19', NULL,          NULL),
-
- -- Empréstimo 4: usuário 10 (FUNCIONARIO, 21d, R$ 1,50/dia), data 2026-10-01 → prevista 2026-10-22
- (4, '9788535911664', 1, '2026-10-22', '2026-10-30', 12.00),  -- 8 dias × 1,50
+ (4, '9788535911664', 1, '2026-10-22', '2026-10-30', 12.00),
  (4, '9788501019141', 1, '2026-10-22', NULL,          NULL),
-
- -- Empréstimo 5: usuário 3 (ALUNO, 15d), data 2026-10-10 → prevista 2026-10-25
  (5, '9788535911671', 1, '2026-10-25', NULL,          NULL),
+ (6, '9788580551723', 1, '2026-10-15', '2026-10-20', 10.00);  
 
- -- Empréstimo 6: usuário 8 (PROFESSOR, 30d, R$ 2,00/dia), data 2026-09-15 → prevista 2026-10-15
- (6, '9788580551723', 1, '2026-10-15', '2026-10-20', 10.00);  -- 5 dias × 2,00
-
--- reservas
 INSERT INTO reserva (id_usuario, isbn, data_reserva) VALUES
  (3, '9788501019141', '2026-11-03 10:15:00'),
  (1, '9788501019141', '2026-11-04 14:30:00'),
@@ -194,3 +169,10 @@ INSERT INTO reserva (id_usuario, isbn, data_reserva) VALUES
  (4, '9788535236996', '2026-11-06 16:45:00'),
  (11, '9788535911664', '2026-11-07 11:20:00'),
  (2, '9788543025001', '2026-11-08 08:50:00');
+
+SET @existe_sp = (SELECT COUNT(*) FROM information_schema.routines
+                  WHERE routine_schema = 'equipe556871' AND routine_name = 'sp_criar_logins_leitores');
+SET @sql_logins = IF(@existe_sp > 0, 'CALL sp_criar_logins_leitores()', 'DO 0');
+PREPARE st_logins FROM @sql_logins;
+EXECUTE st_logins;
+DEALLOCATE PREPARE st_logins;
