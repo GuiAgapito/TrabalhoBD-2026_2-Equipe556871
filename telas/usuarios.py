@@ -3,13 +3,19 @@ import re
 
 import customtkinter as ctk
 
-from config import SENHA_INICIAL
+from config import DATABASE, SENHA_INICIAL
 from db import ErroBD
 from telas.widgets import ComboFK, Tabela, aviso, confirmar, erro, formatar, info
 from util import parse_data
 
 TIPOS = ["ALUNO", "PROFESSOR", "FUNCIONARIO"]
 REGIMES = ["20h", "40h", "DE"]
+LOGINS_RESERVADOS = {"admin", "bibliotecario", "root"}
+VIEWS_LEITOR = (
+    "v_livros", "v_livros_por_categoria", "v_livros_por_subcategoria",
+    "v_livros_por_editora", "v_livros_por_ano", "v_livros_por_autor",
+    "v_disponibilidade", "v_meu_cadastro", "v_meus_emprestimos", "v_minhas_reservas",
+)
 
 SQL_LISTA = (
     "SELECT id_usuario, tipo, nome, identificacao, cod_curso, curso, endereco, telefones, "
@@ -227,13 +233,38 @@ class UsuarioFrame(ctk.CTkFrame):
             d["contratacao"] = parse_data(self._texto("contratacao", "Data de contratação"))
         return d
 
+    def _validar_login(self, login):
+        if not login or not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", login):
+            raise ValueError("Matrícula/SIAPE inválida para login MySQL (use apenas letras, números, '_', '.' ou '-').")
+        if login.lower() in LOGINS_RESERVADOS or login.lower().startswith("mysql."):
+            raise ValueError("Esta matrícula/SIAPE coincide com um login reservado do sistema.")
+
+    def _criar_login_mysql(self, login, senha):
+        self._validar_login(login)
+        if not senha or len(senha) < 4:
+            raise ValueError("A senha deve ter pelo menos 4 caracteres.")
+        self.banco.executar(f"DROP USER IF EXISTS '{login}'@'%'")
+        self.banco.executar(f"CREATE USER '{login}'@'%' IDENTIFIED BY %s", (senha,))
+        for view in VIEWS_LEITOR:
+            self.banco.executar(f"GRANT SELECT ON {DATABASE}.{view} TO '{login}'@'%'")
+        self.banco.executar(f"GRANT INSERT ON {DATABASE}.reserva TO '{login}'@'%'")
+        self.banco.executar(f"GRANT SELECT (id_usuario, situacao), UPDATE (situacao) ON {DATABASE}.usuario TO '{login}'@'%'")
+
+    def _remover_login_mysql(self, login):
+        if login and re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", login):
+            if login.lower() not in LOGINS_RESERVADOS and not login.lower().startswith("mysql."):
+                self.banco.executar(f"DROP USER IF EXISTS '{login}'@'%'")
+
     def inserir(self):
         if self.atual:
             raise ValueError("Há um usuário selecionado: clique em 'Limpar' antes de inserir um novo.")
         tipo = self.w["tipo"].get()
         ident = self._texto("ident", "SIAPE" if tipo == "PROFESSOR" else "Matrícula")
+        self._validar_login(ident)
         d = self._coletar(tipo)
         senha = self.w["senha"].get() or SENHA_INICIAL
+        if len(senha) < 4:
+            raise ValueError("A senha deve ter pelo menos 4 caracteres.")
         # Grava usuário, subtipo e telefones juntos; se uma trigger barrar, desfaz tudo
         with self.banco.transacao() as cur:
             cur.execute("INSERT INTO usuario (tipo, nome, endereco) VALUES (%s, %s, %s)",
@@ -253,7 +284,7 @@ class UsuarioFrame(ctk.CTkFrame):
                 cur.execute("INSERT INTO telefone (id_usuario, numero) VALUES (%s, %s)", (uid, tel))
         # Cria o login fora da transação
         try:
-            self.banco.executar("CALL sp_criar_login(%s, %s)", (uid, senha))
+            self._criar_login_mysql(ident, senha)
         except ErroBD as e:
             aviso(f"Usuário cadastrado, mas o login de acesso não foi criado:\n{e}\n"
                   "Use 'Redefinir senha' para tentar novamente.")
@@ -290,7 +321,9 @@ class UsuarioFrame(ctk.CTkFrame):
         if not confirmar("Remover o usuário (e o login de acesso dele)?\n"
                          "Usuários com histórico de empréstimos não podem ser removidos: use 'Cancelar cadastro'."):
             return
-        self.banco.executar("CALL sp_excluir_usuario(%s)", (self.atual["id_usuario"],))
+        ident = self.atual["identificacao"]
+        self.banco.executar("DELETE FROM usuario WHERE id_usuario = %s", (self.atual["id_usuario"],))
+        self._remover_login_mysql(ident)
         info("Usuário removido.")
         self.carregar()
         self.limpar()
@@ -308,6 +341,6 @@ class UsuarioFrame(ctk.CTkFrame):
         if not self.atual:
             raise ValueError("Selecione um usuário na tabela.")
         senha = self.w["senha"].get() or SENHA_INICIAL
-        self.banco.executar("CALL sp_criar_login(%s, %s)", (self.atual["id_usuario"], senha))
+        self._criar_login_mysql(self.atual["identificacao"], senha)
         info(f"Login '{self.atual['identificacao']}' (re)criado.\nSenha: {senha}")
         self._definir("senha", None)

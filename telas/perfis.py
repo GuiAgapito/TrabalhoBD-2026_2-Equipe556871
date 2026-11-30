@@ -548,7 +548,11 @@ class ReservaLeitorFrame(ctk.CTkFrame):
         l = self.livro.valor()
         if l is None:
             raise ValueError("Escolha o livro.")
-        self.banco.executar("CALL sp_reservar(%s)", (l[0],))
+        id_usuario = self.banco.cadastro["id_usuario"]
+        self.banco.executar(
+            "INSERT INTO reserva (id_usuario, isbn, data_reserva) VALUES (%s, %s, NOW())",
+            (id_usuario, l[0]),
+        )
         info("Reserva registrada com sucesso.")
         self.carregar()
 
@@ -589,7 +593,8 @@ class MeuCadastroFrame(ctk.CTkFrame):
     def cancelar(self):
         if not confirmar("Deseja realmente solicitar o cancelamento do seu cadastro?"):
             return
-        self.banco.executar("CALL sp_cancelar_meu_cadastro()")
+        id_usuario = self.banco.cadastro["id_usuario"]
+        self.banco.executar("UPDATE usuario SET situacao = 'CANCELADO' WHERE id_usuario = %s", (id_usuario,))
         info("Cadastro cancelado.")
         self.ao_exibir()
 
