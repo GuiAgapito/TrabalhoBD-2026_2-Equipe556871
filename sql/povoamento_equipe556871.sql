@@ -169,10 +169,3 @@ INSERT INTO reserva (id_usuario, isbn, data_reserva) VALUES
  (4, '9788535236996', '2026-11-06 16:45:00'),
  (11, '9788535911664', '2026-11-07 11:20:00'),
  (2, '9788543025001', '2026-11-08 08:50:00');
-
-SET @existe_sp = (SELECT COUNT(*) FROM information_schema.routines
-                  WHERE routine_schema = 'equipe556871' AND routine_name = 'sp_criar_logins_leitores');
-SET @sql_logins = IF(@existe_sp > 0, 'CALL sp_criar_logins_leitores()', 'DO 0');
-PREPARE st_logins FROM @sql_logins;
-EXECUTE st_logins;
-DEALLOCATE PREPARE st_logins;

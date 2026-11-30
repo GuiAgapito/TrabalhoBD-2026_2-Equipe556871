@@ -243,6 +243,26 @@ CREATE TRIGGER trg_exemplar_ad AFTER DELETE ON exemplar FOR EACH ROW
 
 CREATE TRIGGER trg_usuario_bu BEFORE UPDATE ON usuario FOR EACH ROW
 BEGIN
+  DECLARE v_id INT UNSIGNED;
+  SELECT id_usuario INTO v_id FROM v_meu_cadastro LIMIT 1;
+
+  IF v_id IS NOT NULL THEN
+    IF OLD.id_usuario <> v_id THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Você só pode alterar o seu próprio cadastro.';
+    END IF;
+    IF OLD.situacao = 'CANCELADO' THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Seu cadastro já está cancelado.';
+    END IF;
+    IF NEW.situacao <> 'CANCELADO' THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Operação não permitida para o seu perfil.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM emprestimo e
+                 JOIN item_emprestimo i ON i.id_emprestimo = e.id_emprestimo
+                WHERE e.id_usuario = v_id AND i.data_devolucao IS NULL) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Devolva os livros emprestados antes de cancelar o cadastro.';
+    END IF;
+  END IF;
+
   IF NEW.situacao = 'CANCELADO' AND OLD.situacao = 'ATIVO' THEN
     SET NEW.data_cancelamento = NOW();
   ELSEIF NEW.situacao = 'ATIVO' AND OLD.situacao = 'CANCELADO' THEN
@@ -253,6 +273,17 @@ END$$
 
 CREATE TRIGGER trg_reserva_bi BEFORE INSERT ON reserva FOR EACH ROW
 BEGIN
+  DECLARE v_id INT UNSIGNED;
+  SELECT id_usuario INTO v_id FROM v_meu_cadastro LIMIT 1;
+
+  IF v_id IS NOT NULL THEN
+    IF NEW.id_usuario IS NULL OR NEW.id_usuario = 0 THEN
+      SET NEW.id_usuario = v_id;
+    ELSEIF NEW.id_usuario <> v_id THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Você só pode fazer reservas em seu próprio nome.';
+    END IF;
+  END IF;
+
   IF (SELECT situacao FROM usuario WHERE id_usuario = NEW.id_usuario) <> 'ATIVO' THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Usuário com cadastro cancelado não pode fazer reservas.';
   END IF;
@@ -349,128 +380,9 @@ BEGIN
 END$$
 
 
--- PROCEDURES
-
-DROP PROCEDURE IF EXISTS sp_reservar$$
-DROP PROCEDURE IF EXISTS sp_cancelar_meu_cadastro$$
-DROP PROCEDURE IF EXISTS sp_criar_login$$
-DROP PROCEDURE IF EXISTS sp_excluir_usuario$$
-DROP PROCEDURE IF EXISTS sp_criar_logins_leitores$$
-
-
-CREATE PROCEDURE sp_reservar(IN p_isbn CHAR(13))
-BEGIN
-  DECLARE v_id INT UNSIGNED;
-
-  SELECT id_usuario INTO v_id FROM v_meu_cadastro LIMIT 1;
-  IF v_id IS NULL THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Seu login não está associado a um usuário da biblioteca.';
-  END IF;
-
-  INSERT INTO reserva (id_usuario, isbn, data_reserva) VALUES (v_id, p_isbn, NOW());
-END$$
-
-
-CREATE PROCEDURE sp_cancelar_meu_cadastro()
-BEGIN
-  DECLARE v_id INT UNSIGNED;
-  DECLARE v_situacao VARCHAR(10);
-
-  SELECT id_usuario, situacao INTO v_id, v_situacao FROM v_meu_cadastro LIMIT 1;
-  IF v_id IS NULL THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Seu login não está associado a um usuário da biblioteca.';
-  END IF;
-  IF v_situacao = 'CANCELADO' THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Seu cadastro já está cancelado.';
-  END IF;
-  IF EXISTS (SELECT 1 FROM emprestimo e
-               JOIN item_emprestimo i ON i.id_emprestimo = e.id_emprestimo
-              WHERE e.id_usuario = v_id AND i.data_devolucao IS NULL) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Devolva os livros emprestados antes de cancelar o cadastro.';
-  END IF;
-
-  UPDATE usuario SET situacao = 'CANCELADO' WHERE id_usuario = v_id;
-END$$
-
-
-CREATE PROCEDURE sp_criar_login(IN p_id_usuario INT UNSIGNED, IN p_senha VARCHAR(60))
-BEGIN
-  DECLARE v_login VARCHAR(15);
-  DECLARE v_conta VARCHAR(100);
-  DECLARE v_lista VARCHAR(600);
-  DECLARE v_obj VARCHAR(64);
-
-  SELECT identificacao INTO v_login FROM v_usuarios WHERE id_usuario = p_id_usuario LIMIT 1;
-  IF v_login IS NULL THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Usuário inexistente ou sem matrícula/SIAPE cadastrada.';
-  END IF;
-  IF v_login IN ('Admin', 'bibliotecario', 'root') OR v_login LIKE 'mysql.%' THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Esta matrícula/SIAPE coincide com um login reservado do sistema.';
-  END IF;
-  IF p_senha IS NULL OR CHAR_LENGTH(p_senha) < 4 THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A senha deve ter pelo menos 4 caracteres.';
-  END IF;
-
-  SET v_conta = CONCAT(QUOTE(v_login), '@''%''');
-
-  SET @sp_sql = CONCAT('DROP USER IF EXISTS ', v_conta);
-  PREPARE st FROM @sp_sql; EXECUTE st; DEALLOCATE PREPARE st;
-
-  SET @sp_sql = CONCAT('CREATE USER ', v_conta, ' IDENTIFIED BY ', QUOTE(p_senha));
-  PREPARE st FROM @sp_sql; EXECUTE st; DEALLOCATE PREPARE st;
-
-  SET v_lista = CONCAT('v_livros,v_livros_por_categoria,v_livros_por_subcategoria,',
-                       'v_livros_por_editora,v_livros_por_ano,v_livros_por_autor,',
-                       'v_disponibilidade,v_meu_cadastro,v_meus_emprestimos,v_minhas_reservas,');
-  WHILE LOCATE(',', v_lista) > 0 DO
-    SET v_obj = SUBSTRING_INDEX(v_lista, ',', 1);
-    SET v_lista = SUBSTRING(v_lista, LOCATE(',', v_lista) + 1);
-    SET @sp_sql = CONCAT('GRANT SELECT ON equipe556871.', v_obj, ' TO ', v_conta);
-    PREPARE st FROM @sp_sql; EXECUTE st; DEALLOCATE PREPARE st;
-  END WHILE;
-
-  SET @sp_sql = CONCAT('GRANT EXECUTE ON PROCEDURE equipe556871.sp_reservar TO ', v_conta);
-  PREPARE st FROM @sp_sql; EXECUTE st; DEALLOCATE PREPARE st;
-  SET @sp_sql = CONCAT('GRANT EXECUTE ON PROCEDURE equipe556871.sp_cancelar_meu_cadastro TO ', v_conta);
-  PREPARE st FROM @sp_sql; EXECUTE st; DEALLOCATE PREPARE st;
-END$$
-
-
-CREATE PROCEDURE sp_excluir_usuario(IN p_id_usuario INT UNSIGNED)
-BEGIN
-  DECLARE v_login VARCHAR(15);
-
-  SELECT identificacao INTO v_login FROM v_usuarios WHERE id_usuario = p_id_usuario LIMIT 1;
-
-  DELETE FROM usuario WHERE id_usuario = p_id_usuario;
-
-  IF v_login IS NOT NULL AND v_login NOT IN ('Admin', 'bibliotecario', 'root') AND v_login NOT LIKE 'mysql.%' THEN
-    SET @sp_sql = CONCAT('DROP USER IF EXISTS ', QUOTE(v_login), '@''%''');
-    PREPARE st FROM @sp_sql; EXECUTE st; DEALLOCATE PREPARE st;
-  END IF;
-END$$
-
--- Senha: Leitor@123
-CREATE PROCEDURE sp_criar_logins_leitores()
-BEGIN
-  DECLARE v_fim INT DEFAULT 0;
-  DECLARE v_id INT UNSIGNED;
-  DECLARE cur CURSOR FOR SELECT id_usuario FROM v_usuarios WHERE identificacao IS NOT NULL ORDER BY id_usuario;
-  DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_fim = 1;
-
-  OPEN cur;
-  lp: LOOP
-    FETCH cur INTO v_id;
-    IF v_fim = 1 THEN
-      LEAVE lp;
-    END IF;
-    CALL sp_criar_login(v_id, 'Leitor@123');
-  END LOOP;
-  CLOSE cur;
-END$$
-
 DELIMITER ;
 
+-- CONTROLE DE ACESSO (USUÁRIOS E PERMISSÕES)
 DROP USER IF EXISTS 'Admin'@'localhost';
 DROP USER IF EXISTS 'bibliotecario'@'localhost';
 DROP USER IF EXISTS 'leitor'@'localhost';
@@ -479,7 +391,8 @@ DROP USER IF EXISTS 'bibliotecario'@'%';
 
 -- ADMINISTRADOR (login: Admin / senha: Root):
 CREATE USER 'Admin'@'%' IDENTIFIED BY 'Root';
-GRANT ALL PRIVILEGES ON equipe556871.* TO 'Admin'@'%';
+GRANT ALL PRIVILEGES ON equipe556871.* TO 'Admin'@'%' WITH GRANT OPTION;
+GRANT CREATE USER ON *.* TO 'Admin'@'%';
 
 -- BIBLIOTECÁRIO (login: bibliotecario / senha: Bib@12345):
 CREATE USER 'bibliotecario'@'%' IDENTIFIED BY 'Bib@12345';
@@ -487,6 +400,34 @@ GRANT SELECT ON equipe556871.* TO 'bibliotecario'@'%';
 GRANT INSERT, UPDATE ON equipe556871.emprestimo TO 'bibliotecario'@'%';
 GRANT INSERT, UPDATE ON equipe556871.item_emprestimo TO 'bibliotecario'@'%';
 
--- USUÁRIO (leitor): (login = matrícula/SIAPE),
---    Senha inicial dos usuários do povoamento: Leitor@123
-CALL sp_criar_logins_leitores();
+-- USUÁRIOS / LEITORES DO POVOAMENTO (login = matrícula/SIAPE / senha inicial: Leitor@123):
+DROP USER IF EXISTS
+  '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%',
+  '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%',
+  'F0001'@'%', 'F0002'@'%';
+
+CREATE USER
+  '2024001'@'%' IDENTIFIED BY 'Leitor@123',
+  '2023015'@'%' IDENTIFIED BY 'Leitor@123',
+  '2022107'@'%' IDENTIFIED BY 'Leitor@123',
+  '2026033'@'%' IDENTIFIED BY 'Leitor@123',
+  '2025044'@'%' IDENTIFIED BY 'Leitor@123',
+  '1234567'@'%' IDENTIFIED BY 'Leitor@123',
+  '7654321'@'%' IDENTIFIED BY 'Leitor@123',
+  '2345678'@'%' IDENTIFIED BY 'Leitor@123',
+  '3456789'@'%' IDENTIFIED BY 'Leitor@123',
+  'F0001'@'%' IDENTIFIED BY 'Leitor@123',
+  'F0002'@'%' IDENTIFIED BY 'Leitor@123';
+
+GRANT SELECT ON equipe556871.v_livros TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT SELECT ON equipe556871.v_livros_por_categoria TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT SELECT ON equipe556871.v_livros_por_subcategoria TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT SELECT ON equipe556871.v_livros_por_editora TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT SELECT ON equipe556871.v_livros_por_ano TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT SELECT ON equipe556871.v_livros_por_autor TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT SELECT ON equipe556871.v_disponibilidade TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT SELECT ON equipe556871.v_meu_cadastro TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT SELECT ON equipe556871.v_meus_emprestimos TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT SELECT ON equipe556871.v_minhas_reservas TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT INSERT ON equipe556871.reserva TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
+GRANT SELECT (id_usuario, situacao), UPDATE (situacao) ON equipe556871.usuario TO '2024001'@'%', '2023015'@'%', '2022107'@'%', '2026033'@'%', '2025044'@'%', '1234567'@'%', '7654321'@'%', '2345678'@'%', '3456789'@'%', 'F0001'@'%', 'F0002'@'%';
