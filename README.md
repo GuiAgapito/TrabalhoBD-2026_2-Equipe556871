@@ -73,19 +73,19 @@ Antes de executar a aplicação pela primeira vez, é necessário preparar o ban
 
 ### 2.2. Execução da Aplicação
 
-#### Opção A — Via Executável (Windows 10/11) — **Recomendada para usuários finais**
+#### Via Executável (Windows 10/11) — **Recomendada para usuários finais**
 Não requer instalação do Python. Apenas dê um duplo clique no arquivo:
 ```
 executavel/Biblioteca_Equipe556871.exe
 ```
 
-#### Opção B — Via Código-Fonte (Python) — **Para desenvolvedores**
+#### Via Código-Fonte (Python) — **Para desenvolvedores**
 Se você **não tem o Python instalado**, siga estes passos:
 
 1. **Instale o Python 3.10 ou superior:**
    - Baixe o instalador oficial em: https://www.python.org/downloads/windows/
    - **Importante:** Marque a opção **"Add Python to PATH"** durante a instalação.
-   - Recomendado: Python 3.10+ (o sistema foi testado com Python 3.15).
+   - Recomendado: Python 3.10+ 
 
 2. **Verifique a instalação** abrindo um novo terminal (PowerShell ou Prompt de Comando):
    ```bash
